@@ -2,14 +2,41 @@
 
 **What is it for?** This plugin exposes detailed electricity-meter readings in Domoticz so you can understand not only *how much* electricity your home uses, but also *when*, *on which phase*, and—in supported installations—how much is exported to the grid.
 
+The plugin also supports gas consumption monitoring, monthly and annual energy balances and migration of historical data from Eraser’s original plugin.
+
 Python plugin for Domoticz to integrate the HomeWizard Wi-Fi P1 smart energy meter, including imported and exported energy, electricity tariffs, instantaneous power, voltage, current, reactive energy and other detailed electrical measurements.
 
 This project extends the original HomeWizard P1 plugin with additional measurements, improved device handling and multi-language support. **You do not need to use every device it creates.** Basic energy monitoring works with just a few readings; the extra sensors are intended for diagnostics, automation and more advanced energy analysis.
+
+[Magyar leírás / Hungarian documentation](#homewizard-wi-fi-p1-plugin-extended--magyar-leírás)
+
+## Migration from the original HomeWizard P1 plugin by Eraser
+
+**Existing historical data can now be imported from Eraser’s original HomeWizard P1 plugin. You do not need to start collecting energy data from scratch when switching to the Extended version.**
+
+The recommended migration method is to install and operate both plugins in parallel. They can read the same HomeWizard P1 meter without conflicting with each other, and can remain active side by side for a period of time to compare readings and verify the migration.
+
+### Recommended migration procedure
+
+1. Back up your Domoticz database before starting.
+2. Leave Eraser’s plugin installed and enabled.
+3. Install the Extended plugin as a separate hardware device, following the installation instructions below.
+4. Configure the Extended plugin to use the same HomeWizard P1 meter and select the historical data import option when starting it.
+5. Allow the import to finish. Depending on the amount of historical data, this may take **20–30 minutes or longer**. Do not interrupt the import or restart Domoticz while it is running.
+6. Check the imported history and compare the readings of both plugins.
+7. Once you are satisfied with the results, you may disable the original plugin or continue running both in parallel for monitoring and comparison.
+
+Do not delete the original hardware or its devices before verifying the imported data. Existing automations, events and dashboards that reference the original device IDX values should also be reviewed before switching them to the new devices.
 
 ## Features
 
 Compared to the original HomeWizard Wi-Fi P1 plugin, this Extended version provides:
 
+- Import of existing historical data from Eraser’s HomeWizard P1 plugin
+- Parallel operation with the original plugin for a gradual migration
+- Gas consumption monitoring, where gas meter data is available through the P1 interface
+- Monthly and annual electricity balances and gas consumption totals
+- Configurable annual settlement date in the Utility section (default: January 1)
 - Estimated power allocation for each electrical phase (L1, L2, L3)
 - Per-phase voltage and current monitoring
 - Imported and exported energy measurements by tariff
@@ -28,6 +55,18 @@ Compared to the original HomeWizard Wi-Fi P1 plugin, this Extended version provi
 The availability of individual measurements depends on the connected electricity meter and the information provided by the HomeWizard P1 interface.
 
 The plugin aims to provide a more complete integration of the HomeWizard P1 meter into Domoticz.
+
+## Electricity and gas consumption balances
+
+The Extended plugin now monitors gas consumption in addition to electricity, provided that the connected meter supplies gas data through the HomeWizard P1 interface.
+
+Both electricity and gas consumption can be monitored on a monthly and annual basis. The electricity balance takes into account imported and exported energy, while the gas balance represents consumption over the relevant period.
+
+The annual settlement period can be aligned with the energy provider’s settlement date rather than being restricted to the calendar year.
+
+Open the **Utility** section in Domoticz and configure the settlement month and day. The default is **01-01 (January 1)**. The annual balances are recalculated during regular data updates, covering the period from the applicable settlement date to the current date.
+
+The calculations depend on the historical data available in Domoticz. Importing the original plugin’s history is therefore particularly useful when migrating during an ongoing settlement period. These values are intended for energy monitoring and automation, not monetary billing calculations.
 
 ## Why use the Extended plugin?
 
@@ -68,9 +107,7 @@ The table explains the **meaning and practical relevance** of each measurement g
 
 **Not all devices are necessary:** Start with total import, total export (if applicable), and current power. Enable or display additional devices only when they answer a specific question. An unavailable or zero reading is not by itself proof of a plugin fault; first check which fields the meter actually exposes.
 
-> **Code compatibility:** The descriptions of Units 1–3 and 26–29 reflect the two fixes agreed during review. Apply those fixes to `plugin.py` before publishing this README as documentation of the installed code. The original uploaded `plugin.py` still contained the old implementation.
-
-## Complete Domoticz device reference (plugin.py)
+## Domoticz device reference (plugin.py)
 
 The **Unit** column is the plugin-local unit number, **not** the global Domoticz IDX. Device names below are the English keys; Domoticz may translate them according to its language settings.
 
@@ -141,6 +178,17 @@ The **Unit** column is the plugin-local unit number, **not** the global Domoticz
 | 46 | Active tariff | text | Current tariff code, usually 0001–0004. |
 | 47 | Current - daily consumption | P1 smart meter | Domoticz six-field P1 smart-meter device: T1/T2 import, T1/T2 export (Wh), instantaneous import/export (W); displays daily use via Domoticz. |
 
+### Gas monitoring and settlement devices
+
+| Device / function | What it represents |
+| --- | --- |
+| Gas consumption | Gas meter consumption data, where available. |
+| Monthly electricity balance | Imported and exported electricity balance for the month. |
+| Electricity annual balance | Electricity balance for the current annual settlement period. |
+| Monthly gas consumption | Gas consumption for the month. |
+| Gas annual balance | Gas consumption for the current annual settlement period. |
+| Settlement month and day | Configurable start date of the annual settlement period. |
+
 ### Important interpretation notes
 
 - **Units 1–3:** after the agreed fix, all three use Domoticz `Type=113, Subtype=0` and the `power_W;energy_Wh` format. Unit 1 is import, Unit 2 export, and Unit 3 is their **sum (bidirectional throughput)**, not net consumption. The existing translated name “Total active energy” is retained for compatibility, but its meaning is the combined throughput.
@@ -149,7 +197,7 @@ The **Unit** column is the plugin-local unit number, **not** the global Domoticz
 - **Units 36–38:** reactive current component is a calculation, not a separate current measurement.
 - **OBIS inputs:** the plugin expects the required OBIS fields to be present in the P1 telegram. No additional missing-field handling was added. The parser retains its existing `0.0` fallback; this is a technical limitation, not a guarantee that an absent field was measured as zero.
 - **Unit 47:** only tariffs 1 and 2 are used in the combined six-field Domoticz P1 device. Tariffs 3 and 4, if present, remain in separate devices. The daily value is calculated/displayed by Domoticz, rather than coming directly from a daily counter in the telegram.
-- **Device creation:** the plugin currently creates all 47 devices, even if a particular meter does not supply every field. Users can choose which devices to display or use.
+- **Device creation:** the plugin creates measurement and calculated-value devices, even if a particular meter does not supply every field. Users can choose which devices to display or use.
 
 
 ## Example uses in Domoticz
@@ -178,19 +226,22 @@ Available measurements include imported and exported energy by tariff, instantan
 
 These measurements make it possible to monitor the electrical network in significantly greater detail.
 
+The Utility section also provides gas consumption monitoring, monthly and annual balances, and settlement date settings.
+
 ![HomeWizard P1 Extended - Detailed Utility Sensors](images/utility.png)
 
 ### Hardware – Plugin configuration
 
 The plugin can be configured directly from the Domoticz hardware settings.
 
-The configuration includes the Domoticz connection parameters, HomeWizard P1 IP address and data refresh interval.
+The configuration includes the Domoticz connection parameters, HomeWizard P1 IP address, data refresh interval and the historical data import option.
 
 ![HomeWizard P1 Extended - Hardware Configuration](images/hardware.png)
 
 ## Prerequisites
 
-- Domoticz 2022.1 or newer
+- Domoticz 2025.1 or newer (required for historical data import)
+- Tested with Domoticz 2025.2 and 2026.4 in an OpenWrt environment
 - Domoticz with Python plugin support enabled
 - HomeWizard Wi-Fi P1 meter connected to the local network
 - Network connectivity between Domoticz and the HomeWizard device
@@ -232,6 +283,7 @@ Adjust the directory path to match your Domoticz installation.
 - **Port:** 8080 (or your configured Domoticz HTTP port)
 - **HomeWizard P1 IP Address:** The IP address of your HomeWizard device
 - **Data interval – Frissítés:** Select the required data refresh interval
+- **Historical data import:** Enable when migrating from Eraser’s original plugin. See the migration instructions above.
 - **Debug:** Enable only when diagnostic information is needed
 
 **7. Click Add** to create the hardware device.
@@ -330,16 +382,41 @@ GitHub: [HomeWizard-Wifi-p1-plugin-Extended](https://github.com/szelessavalapitv
 
 **Mire való?** A plugin a villamos fogyasztásmérő részletes adatait jeleníti meg a Domoticzban. Így nemcsak azt követhetjük, mennyi áramot fogyasztottunk, hanem azt is, hogy mikor, melyik fázison jelentkezett a terhelés, és – megfelelő mérő esetén – mennyi energiát tápláltunk vissza a hálózatba.
 
+A plugin emellett támogatja a gázfogyasztás monitorozását, a havi és éves energiaegyenlegek megjelenítését, valamint az Eraser-féle plugin korábbi adatainak importálását.
+
 Python plugin Domoticzhoz, amely a HomeWizard Wi-Fi P1 okosmérő integrációját valósítja meg.
 
 A plugin segítségével megjeleníthetők az importált és exportált energiamennyiségek, az aktuális teljesítmény, az egyes tarifák, a fázisonkénti feszültség és áramerősség, a meddő energia, valamint további részletes villamosenergia-hálózati adatok.
 
 Ez a projekt az eredeti HomeWizard P1 plugin továbbfejlesztett változata. **Nem szükséges az összes létrehozott eszközt használni.** Az alapvető fogyasztásfigyeléshez néhány érték elegendő; a többi adat részletesebb elemzést, hibakeresést és automatizálást segíthet.
 
+## Átállás az Eraser-féle eredeti HomeWizard P1 pluginről
+
+**Az Eraser-féle HomeWizard P1 plugin korábban összegyűjtött adatai most már importálhatók. Az Extended változatra történő átálláskor nem kell elölről kezdeni az energiafogyasztási adatok gyűjtését.**
+
+Az átállás javasolt módja a két plugin párhuzamos telepítése és üzemeltetése. Mindkét plugin képes ugyanazt a HomeWizard P1 mérőt egymás működésének zavarása nélkül lekérdezni. Ellenőrzési és összehasonlítási céllal akár hosszabb ideig is működhetnek egymás mellett.
+
+### Az átállás javasolt menete
+
+1. Az átállás előtt készíts biztonsági mentést a Domoticz adatbázisáról.
+2. Az Eraser-féle plugint hagyd telepítve és engedélyezve.
+3. Az alábbi telepítési útmutató alapján telepítsd az Extended plugint külön hardverként.
+4. Állítsd be ugyanazt a HomeWizard P1 mérőt, és a plugin indításakor válaszd ki a korábbi adatok importálását.
+5. Várd meg az importálás befejezését. A tárolt adatok mennyiségétől függően ez akár **20–30 percig vagy tovább is tarthat**. Az importálás alatt ne szakítsd meg a folyamatot, és ne indítsd újra a Domoticzot.
+6. Ellenőrizd az importált előzményeket, és hasonlítsd össze a két plugin által megjelenített értékeket.
+7. Sikeres ellenőrzés után a korábbi plugin letiltható, de kontroll céljából továbbra is párhuzamosan üzemeltethető.
+
+Az importált adatok ellenőrzése előtt ne töröld a korábbi hardvert vagy annak eszközeit. Az átálláskor ellenőrizd a régi eszközök IDX-azonosítóira hivatkozó automatizmusokat, eseményeket és kezelőfelületi beállításokat is.
+
 ## Funkciók
 
 Az eredeti HomeWizard Wi-Fi P1 pluginhoz képest a kibővített változat az alábbi többletfunkciókat biztosítja:
 
+- Az Eraser-féle HomeWizard P1 plugin korábbi adatainak importálása
+- Párhuzamos üzemeltetés az eredeti pluginnel a fokozatos átálláshoz
+- Gázfogyasztás monitorozása, amennyiben a P1 interfészen elérhetők a gázmérő adatai
+- Havi és éves villamosenergia-egyenleg, valamint gázfogyasztási összesítés
+- Beállítható éves elszámolási fordulónap a Utility felületen (alapértelmezés: január 1.)
 - Becsült fázisonkénti teljesítmény (L1, L2, L3)
 - Fázisonkénti feszültség- és áramerősség-értékek
 - Importált és exportált energia mérése tarifánként
@@ -358,6 +435,18 @@ Az eredeti HomeWizard Wi-Fi P1 pluginhoz képest a kibővített változat az al�
 Az egyes mérési adatok elérhetősége a csatlakoztatott villamos fogyasztásmérő típusától és a HomeWizard P1 interfész által szolgáltatott információktól függ.
 
 A plugin célja, hogy a HomeWizard P1 mérő teljesebb és részletesebb integrációját biztosítsa a Domoticz rendszerben.
+
+## Villamosenergia- és gázfogyasztási egyenleg
+
+A kibővített plugin a villamosenergia-fogyasztás mellett a gázfogyasztást is monitorozza, amennyiben a csatlakoztatott mérő a HomeWizard P1 interfészen keresztül biztosítja a gázfogyasztási adatokat.
+
+A plugin mindkét energiahordozó esetében havi és éves összesítéseket számít és jelenít meg. A villamosenergia-egyenleg a vételezett és visszatáplált energia különbségét, a gázfogyasztási egyenleg az adott időszakban elfogyasztott gáz mennyiségét mutatja.
+
+Az éves elszámolási időszak kezdete a szolgáltató elszámolási fordulónapjához igazítható, így nem szükséges a naptári évhez kötni az összesítést.
+
+A fordulónap hónapja és napja a Domoticz **Utility (Közüzem)** felületén állítható be. Alapértelmezett értéke **01-01 (január 1.)**. Az éves egyenlegek minden rendszeres adatfrissítés során újraszámításra kerülnek az aktuális elszámolási időszak kezdetétől az adott időpontig.
+
+A számítások a Domoticzban rendelkezésre álló korábbi adatokra épülnek, ezért az eredeti plugin adatainak importálása különösen hasznos, ha az átállás egy már folyamatban lévő elszámolási időszakban történik. Az egyenlegek energiafigyelésre és automatizálásra használhatók, nem pénzügyi elszámolások.
 
 ## Miért lehet hasznos a kibővített plugin?
 
@@ -398,9 +487,7 @@ A táblázat a mérési csoportokat magyarázza el. Az eszközök pontos neve é
 
 **Nem kell mindent megjeleníteni:** Elsőként az összes vételezett energia, az esetleges visszatáplálás és a pillanatnyi teljesítmény megjelenítését érdemes használni. A többi értéket akkor célszerű elővenni, ha konkrét kérdésre keresünk választ. A nulla vagy hiányzó érték önmagában nem bizonyít pluginhibát.
 
-> **Kód és dokumentáció összhangja:** Az 1–3. és 26–29. eszközök leírása a közösen egyeztetett két javítást tükrözi. A README publikálása előtt ezeket a módosításokat a `plugin.py` fájlban is alkalmazni kell, mert az eredetileg feltöltött fájl még a régi működést tartalmazta.
-
-## Teljes Domoticz-eszközjegyzék (plugin.py)
+## Domoticz-eszközjegyzék (plugin.py)
 
 A **Unit** a pluginen belüli eszközsorszám, **nem** a globális Domoticz IDX. Az alábbi elnevezések az angol kulcsok; a Domoticz nyelvi beállításai alapján fordítva jelenhetnek meg.
 
@@ -471,6 +558,17 @@ A **Unit** a pluginen belüli eszközsorszám, **nem** a globális Domoticz IDX.
 | 46 | Active tariff | text | Aktuális tarifakód, általában 0001–0004. |
 | 47 | Current - daily consumption | P1 smart meter | Hatmezős Domoticz P1 mérő: T1/T2 import, T1/T2 export (Wh), pillanatnyi import/export (W); a napi értéket a Domoticz jeleníti meg. |
 
+### Gázfogyasztás és elszámolási eszközök
+
+| Eszköz / funkció | Jelentés |
+| --- | --- |
+| Gas consumption | A gázmérő fogyasztási adatai, amennyiben elérhetők. |
+| Havi villamosenergia-egyenleg | Az adott hónap vételezett és visszatáplált energiájának egyenlege. |
+| Electricity annual balance | Az aktuális éves elszámolási időszak villamosenergia-egyenlege. |
+| Havi gázfogyasztás | Az adott hónap gázfogyasztása. |
+| Gas annual balance | Az aktuális éves elszámolási időszak gázfogyasztása. |
+| Elszámolási hónap és nap | Az éves elszámolási időszak beállítható kezdőnapja. |
+
 ### Fontos értelmezési megjegyzések
 
 - **1–3. eszköz:** az egyeztetett javítás után mindhárom `Type=113, Subtype=0` típusú eszköz `teljesítmény_W;energia_Wh` formátumú adatot kap. Az 1. vételezés, a 2. visszatáplálás, a 3. pedig ezek **összege (kétirányú energiaforgalom)**, nem nettó fogyasztás. A „Total active energy” eredeti név kompatibilitási okból megmaradt, de ezt a jelentést kell hozzá társítani.
@@ -479,7 +577,7 @@ A **Unit** a pluginen belüli eszközsorszám, **nem** a globális Domoticz IDX.
 - **36–38. eszköz:** a meddőáram-komponens számított érték, nem külön mérés.
 - **OBIS-adatok:** a plugin a szükséges OBIS-mezők jelenlétével számol; nem építettünk be külön hiányzóadat-kezelést. A parser meglévő `0.0` alapértéke megmaradt, ezért technikailag egy hiányzó mező is nullát eredményezhet.
 - **47. eszköz:** az összetett, hatmezős Domoticz P1 eszköz csak az 1. és 2. tarifát használja. A 3–4. tarifa külön eszközökben marad. A napi adatot a Domoticz számítja és jeleníti meg; nem egy napi P1 számláló közvetlen kiolvasása.
-- **Eszközlétrehozás:** a plugin mind a 47 eszközt létrehozza, és a szükséges OBIS-mezők rendelkezésre állását feltételezi. A felhasználó kiválaszthatja, melyeket szeretné megjeleníteni.
+- **Eszközlétrehozás:** a plugin mérési és számított értékeket megjelenítő eszközöket hoz létre, és a szükséges OBIS-mezők rendelkezésre állását feltételezi. A felhasználó kiválaszthatja, melyeket szeretné megjeleníteni.
 
 
 ## Gyakorlati példák Domoticzban
@@ -506,19 +604,22 @@ A kibővített plugin számos Domoticz mérőeszközt hoz létre, amelyek segít
 
 A megjelenített adatok között megtalálható a tarifánként importált és exportált energiamennyiség, a pillanatnyi teljesítmény, a fázisonkénti feszültség és áramerősség, a meddő energia, a teljesítménytényező és a hálózati frekvencia.
 
+A Utility felületen a gázfogyasztás, a havi és éves egyenlegek, valamint az elszámolási fordulónap beállításai is elérhetők.
+
 ![HomeWizard P1 Extended - Részletes mérési adatok](images/utility.png)
 
 ### Hardware – Plugin beállításai
 
 A plugin a Domoticz Setup → Hardware menüpontjában konfigurálható.
 
-Itt adhatók meg a Domoticz kapcsolati paraméterei, a HomeWizard P1 eszköz IP-címe, valamint az adatfrissítés gyakorisága.
+Itt adhatók meg a Domoticz kapcsolati paraméterei, a HomeWizard P1 eszköz IP-címe, az adatfrissítés gyakorisága, valamint a korábbi adatok importálásának beállítása.
 
 ![HomeWizard P1 Extended - Hardverbeállítások](images/hardware.png)
 
 ## Előfeltételek
 
-- Domoticz 2022.1 vagy újabb verzió
+- Domoticz 2025.1 vagy újabb verzió (a korábbi adatok importálásához szükséges)
+- OpenWrt környezetben tesztelt Domoticz-verziók: 2025.2 és 2026.4
 - Engedélyezett Python plugin támogatás
 - Helyi hálózathoz csatlakoztatott HomeWizard Wi-Fi P1 mérő
 - Hálózati kapcsolat a Domoticz és a HomeWizard eszköz között
@@ -560,6 +661,7 @@ A könyvtár elérési útját a saját Domoticz telepítésednek megfelelően �
 - **Port:** 8080 (vagy a Domoticz beállított HTTP-portja)
 - **HomeWizard P1 IP Address:** A HomeWizard eszköz IP-címe
 - **Data interval – Frissítés:** Az adatok lekérdezésének gyakorisága
+- **Korábbi adatok importálása:** Az Eraser-féle pluginről történő átálláskor válaszd ki az importálást a fenti útmutató szerint.
 - **Debug:** Hibakeresés esetén engedélyezhető
 
 **7. Kattints az Add gombra** a hardver létrehozásához.
