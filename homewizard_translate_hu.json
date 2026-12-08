@@ -42,5 +42,18 @@
     "Circuit breaker status":"Kismegszakító állapot",
     "Active tariff":"Aktív tarifa",
     "Off|T1|T2|T3|T4":"Off|nappali / alap tarifa|éjszakai / vezérelt|T3|T4",
-    "Current - daily consumption":"Aktuális - napi"
+    "Electricity - daily": "Áram",
+    "Electricity monthly": "Áram - havi",
+    "Electricity annual": "Áram - éves",
+    "Electricity settlement month": "Áram - fordulóhónap",
+    "Electricity settlement day": "Áram - fordulónap",
+    "Gas daily": "Gáz",
+    "Gas monthly": "Gáz - havi",
+    "Gas annual": "Gáz - éves",
+    "Gas settlement month": "Gáz - fordulóhónap",
+    "Gas settlement day": "Gáz - fordulónap",
+    "Electricity monthly balance": "Áram - havi egyenleg",
+    "Electricity annual balance": "Áram - éves egyenleg",
+    "month": "hónap",
+    "day": "nap"
 }
