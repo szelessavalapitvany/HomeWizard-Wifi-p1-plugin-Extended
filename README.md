@@ -2,7 +2,7 @@
 
 **What is it for?** This plugin exposes detailed electricity-meter readings in Domoticz so you can understand not only *how much* electricity your home uses, but also *when*, *on which phase*, and—in supported installations—how much is exported to the grid.
 
-The plugin also supports gas consumption monitoring, monthly and annual energy balances and migration of historical data from Eraser’s original plugin.
+The plugin also supports gas consumption monitoring, monthly and annual energy balances, **forecasting the electricity balance at the next annual settlement date**, and migration of historical data from Eraser’s original plugin.
 
 Python plugin for Domoticz to integrate the HomeWizard Wi-Fi P1 smart energy meter, including imported and exported energy, electricity tariffs, instantaneous power, voltage, current, reactive energy and other detailed electrical measurements.
 
@@ -36,7 +36,8 @@ Compared to the original HomeWizard Wi-Fi P1 plugin, this Extended version provi
 - Parallel operation with the original plugin for a gradual migration
 - Gas consumption monitoring, where gas meter data is available through the P1 interface
 - Monthly and annual electricity balances and gas consumption totals
-- Configurable annual settlement date in the Utility section (default: January 1)
+- Estimated annual electricity balance based on seasonal historical data and current measurements
+- Independently configurable annual settlement dates in the Utility section (electricity default: July 15; gas default: January 1)
 - Estimated power allocation for each electrical phase (L1, L2, L3)
 - Per-phase voltage and current monitoring
 - Imported and exported energy measurements by tariff
@@ -64,9 +65,28 @@ Both electricity and gas consumption can be monitored on a monthly and annual ba
 
 The annual settlement period can be aligned with the energy provider’s settlement date rather than being restricted to the calendar year.
 
-Open the **Utility** section in Domoticz and configure the settlement month and day. The default is **01-01 (January 1)**. The annual balances are recalculated during regular data updates, covering the period from the applicable settlement date to the current date.
+Open the **Utility** section in Domoticz and configure the settlement month and day separately for electricity and gas. For newly created settlement settings, the default is **07-15 (July 15) for electricity** and **01-01 (January 1) for gas**. Existing settlement settings are retained when updating the plugin. The annual balances are recalculated during regular data updates, covering the period from the applicable settlement date to the current date.
 
 The calculations depend on the historical data available in Domoticz. Importing the original plugin’s history is therefore particularly useful when migrating during an ongoing settlement period. These values are intended for energy monitoring and automation, not monetary billing calculations.
+
+## Estimated annual electricity balance
+
+The **Estimated annual electricity balance** device (Unit 59, kWh) shows the expected closing energy balance at the next annual electricity settlement date. It combines the current annual balance with the estimated net electricity balance for the remaining settlement period. Positive values indicate a net export surplus; negative values indicate net import.
+
+Unlike a simple annual average, the forecast uses daily import and export records from corresponding calendar days in previous years, allowing it to reflect seasonal patterns such as photovoltaic generation and electric heating.
+
+| Historical data available for a given day | Forecast method |
+| --- | --- |
+| Three years | 50% most recent, 30% second most recent, 20% oldest |
+| Two years | 70% most recent, 30% older |
+| One year | 100% of the available historical value |
+| No corresponding historical data | Daily average of the available measurements in the current settlement period |
+
+The weights are selected independently for each remaining day. Missing records are distinguished from valid zero values. February 29 is estimated from February 28 and March 1 for non-leap historical years when both records are available. The remaining fraction of the current day is estimated separately to avoid counting the already measured portion twice.
+
+The device is created with an initial value of 0 kWh and starts calculating as soon as the current annual balance can be calculated from valid daily baseline data. Historical data are cached and normally processed once per day; the forecast is updated during regular balance calculations. Changing the electricity settlement date triggers recalculation. Debug mode reports historical coverage, the number of days calculated with each weighting method and the estimated balance.
+
+**Important: this is an indicative forecast, not a guaranteed result.** Initial estimates may fluctuate considerably when only a short measurement period or incomplete historical data is available. The calculation cannot predict future changes in consumption habits, newly installed or removed appliances, weather, photovoltaic system changes or other changes in energy demand and production. The actual annual settlement balance may differ significantly from the estimate. Use it to assess trends, not as a guaranteed basis for financial settlement or energy consumption decisions.
 
 ## Why use the Extended plugin?
 
@@ -185,6 +205,7 @@ The **Unit** column is the plugin-local unit number, **not** the global Domoticz
 | Gas consumption | Gas meter consumption data, where available. |
 | Monthly electricity balance | Imported and exported electricity balance for the month. |
 | Electricity annual balance | Electricity balance for the current annual settlement period. |
+| Estimated annual electricity balance (Unit 59) | Forecast of the electricity balance at the next annual settlement date, in kWh. |
 | Monthly gas consumption | Gas consumption for the month. |
 | Gas annual balance | Gas consumption for the current annual settlement period. |
 | Settlement month and day | Configurable start date of the annual settlement period. |
@@ -226,7 +247,7 @@ Available measurements include imported and exported energy by tariff, instantan
 
 These measurements make it possible to monitor the electrical network in significantly greater detail.
 
-The Utility section also provides gas consumption monitoring, monthly and annual balances, and settlement date settings.
+The Utility section also provides gas consumption monitoring, monthly and annual balances, the estimated annual electricity balance, and settlement date settings.
 
 ![HomeWizard P1 Extended - Detailed Utility Sensors](images/utility.png)
 
@@ -382,7 +403,7 @@ GitHub: [HomeWizard-Wifi-p1-plugin-Extended](https://github.com/szelessavalapitv
 
 **Mire való?** A plugin a villamos fogyasztásmérő részletes adatait jeleníti meg a Domoticzban. Így nemcsak azt követhetjük, mennyi áramot fogyasztottunk, hanem azt is, hogy mikor, melyik fázison jelentkezett a terhelés, és – megfelelő mérő esetén – mennyi energiát tápláltunk vissza a hálózatba.
 
-A plugin emellett támogatja a gázfogyasztás monitorozását, a havi és éves energiaegyenlegek megjelenítését, valamint az Eraser-féle plugin korábbi adatainak importálását.
+A plugin emellett támogatja a gázfogyasztás monitorozását, a havi és éves energiaegyenlegek megjelenítését, **a következő elszámolási fordulónapra várható villamosenergia-egyenleg becslését**, valamint az Eraser-féle plugin korábbi adatainak importálását.
 
 Python plugin Domoticzhoz, amely a HomeWizard Wi-Fi P1 okosmérő integrációját valósítja meg.
 
@@ -416,7 +437,8 @@ Az eredeti HomeWizard Wi-Fi P1 pluginhoz képest a kibővített változat az al�
 - Párhuzamos üzemeltetés az eredeti pluginnel a fokozatos átálláshoz
 - Gázfogyasztás monitorozása, amennyiben a P1 interfészen elérhetők a gázmérő adatai
 - Havi és éves villamosenergia-egyenleg, valamint gázfogyasztási összesítés
-- Beállítható éves elszámolási fordulónap a Utility felületen (alapértelmezés: január 1.)
+- Becsült éves villamosenergia-egyenleg a szezonális történeti és aktuális mérési adatok alapján
+- Külön beállítható éves elszámolási fordulónapok a Utility felületen (villamos energia: alapértelmezetten július 15.; gáz: január 1.)
 - Becsült fázisonkénti teljesítmény (L1, L2, L3)
 - Fázisonkénti feszültség- és áramerősség-értékek
 - Importált és exportált energia mérése tarifánként
@@ -444,9 +466,28 @@ A plugin mindkét energiahordozó esetében havi és éves összesítéseket sz�
 
 Az éves elszámolási időszak kezdete a szolgáltató elszámolási fordulónapjához igazítható, így nem szükséges a naptári évhez kötni az összesítést.
 
-A fordulónap hónapja és napja a Domoticz **Utility (Közüzem)** felületén állítható be. Alapértelmezett értéke **01-01 (január 1.)**. Az éves egyenlegek minden rendszeres adatfrissítés során újraszámításra kerülnek az aktuális elszámolási időszak kezdetétől az adott időpontig.
+A fordulónap hónapja és napja a Domoticz **Utility (Közüzem)** felületén külön állítható be a villamos energia és a gáz esetében. Újonnan létrehozott beállításoknál a villamosenergia-elszámolás alapértelmezett fordulónapja **07-15 (július 15.)**, a gázelszámolásé **01-01 (január 1.)**. A plugin frissítésekor a meglévő fordulónap-beállítások megmaradnak. Az éves egyenlegek minden rendszeres adatfrissítés során újraszámításra kerülnek az aktuális elszámolási időszak kezdetétől az adott időpontig.
 
 A számítások a Domoticzban rendelkezésre álló korábbi adatokra épülnek, ezért az eredeti plugin adatainak importálása különösen hasznos, ha az átállás egy már folyamatban lévő elszámolási időszakban történik. Az egyenlegek energiafigyelésre és automatizálásra használhatók, nem pénzügyi elszámolások.
+
+## Becsült éves villamosenergia-egyenleg
+
+A **Becsült éves villamosenergia-egyenleg** eszköz (Unit 59, kWh) a következő villamosenergia-elszámolási fordulónapra várható záróegyenleget mutatja. Az aktuális éves egyenleghez hozzáadja az elszámolási időszak hátralévő részének becsült nettó villamosenergia-egyenlegét. A pozitív érték visszatáplálási többletet, a negatív érték vételezési többletet jelent.
+
+Az egyszerű éves átlag helyett a becslés a korábbi évek azonos naptári napjainak vételezési és visszatáplálási adatait használja. Így figyelembe veszi a napelemes termelés és például a villamos fűtés szezonális sajátosságait.
+
+| Az adott naphoz rendelkezésre álló történeti adatok | Becslési módszer |
+| --- | --- |
+| Három év | 50% legfrissebb, 30% második legfrissebb, 20% legrégebbi adat |
+| Két év | 70% frissebb, 30% régebbi adat |
+| Egy év | A rendelkezésre álló történeti érték 100%-a |
+| Nincs megfelelő történeti adat | Az aktuális elszámolási időszak rendelkezésre álló méréseinek napi átlaga |
+
+A súlyozás minden hátralévő napra külön történik. A hiányzó adatokat a számítás megkülönbözteti az érvényes nulla értékektől. Nem szökőévek esetén február 29. értékét február 28. és március 1. átlagából becsüli, ha mindkét adat rendelkezésre áll. A tárgynap hátralévő részét külön becsüli, így a már mért időszak nem kerül kétszer beszámításra.
+
+Az eszköz telepítéskor 0 kWh kezdőértékkel jön létre, és amint az aktuális éves egyenleg érvényes napi kezdő mérőállás alapján kiszámítható, az előrejelzés is elindul. A történeti adatok feldolgozása gyorsítótárazott, normál esetben naponta egyszer történik; a becsült érték minden rendszeres energiamérleg-számításkor frissül. A villamosenergia-elszámolási fordulónap módosításakor a becslés újraszámításra kerül. Debug módban a történeti adatlefedettség, a különböző súlyozással becsült napok száma és a becsült energiamérleg is ellenőrizhető.
+
+**Fontos: ez tájékoztató jellegű becslés, nem garantált előrejelzés.** Rövid mérési időszak vagy hiányos történeti adatok esetén a kezdeti becslés jelentősen ingadozhat. A számítás nem képes előre jelezni a fogyasztási szokások változását, új fogyasztók üzembe helyezését, meglévő berendezések leszerelését, az időjárás eltéréseit, a napelemes rendszer módosítását vagy az energiafogyasztást és -termelést befolyásoló egyéb változásokat. A tényleges éves záróegyenleg ezért jelentősen eltérhet a becsült értéktől. A funkció a várható tendencia követésére szolgál, nem tekinthető pénzügyi elszámolás vagy fogyasztási döntések garantált alapjának.
 
 ## Miért lehet hasznos a kibővített plugin?
 
@@ -565,6 +606,7 @@ A **Unit** a pluginen belüli eszközsorszám, **nem** a globális Domoticz IDX.
 | Gas consumption | A gázmérő fogyasztási adatai, amennyiben elérhetők. |
 | Havi villamosenergia-egyenleg | Az adott hónap vételezett és visszatáplált energiájának egyenlege. |
 | Electricity annual balance | Az aktuális éves elszámolási időszak villamosenergia-egyenlege. |
+| Estimated annual electricity balance (Unit 59) | A következő éves elszámolási fordulónapra becsült villamosenergia-egyenleg, kWh-ban. |
 | Havi gázfogyasztás | Az adott hónap gázfogyasztása. |
 | Gas annual balance | Az aktuális éves elszámolási időszak gázfogyasztása. |
 | Elszámolási hónap és nap | Az éves elszámolási időszak beállítható kezdőnapja. |
@@ -604,7 +646,7 @@ A kibővített plugin számos Domoticz mérőeszközt hoz létre, amelyek segít
 
 A megjelenített adatok között megtalálható a tarifánként importált és exportált energiamennyiség, a pillanatnyi teljesítmény, a fázisonkénti feszültség és áramerősség, a meddő energia, a teljesítménytényező és a hálózati frekvencia.
 
-A Utility felületen a gázfogyasztás, a havi és éves egyenlegek, valamint az elszámolási fordulónap beállításai is elérhetők.
+A Utility felületen a gázfogyasztás, a havi és éves egyenlegek, a becsült éves villamosenergia-egyenleg, valamint az elszámolási fordulónap beállításai is elérhetők.
 
 ![HomeWizard P1 Extended - Részletes mérési adatok](images/utility.png)
 
