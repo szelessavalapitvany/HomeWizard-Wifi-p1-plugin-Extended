@@ -393,7 +393,7 @@ This allows users to integrate HomeWizard P1 measurements into their existing Do
 
 Developed and maintained by **Szélessáv Közhasznú Alapítvány**.
 
-Website: [Szélessáv Műhely](https://www.szelessavmuhely.hu)
+Website: [Szélessáv Műhely – P1 Energy Monitor](https://www.szelessavmuhely.hu/en/p1_energymonitor)
 
 GitHub: [HomeWizard-Wifi-p1-plugin-Extended](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended)
 
@@ -792,6 +792,6 @@ A plugin több nyelvet támogat, és a Domoticzban beállított nyelvet használ
 
 Fejlesztő és karbantartó: **Szélessáv Közhasznú Alapítvány**
 
-Weboldal: [Szélessáv Műhely](https://www.szelessavmuhely.hu)
+Weboldal: [Szélessáv Műhely – P1 energia monitor](https://www.szelessavmuhely.hu/hu/p1-energiamonitor)
 
 GitHub: [HomeWizard-Wifi-p1-plugin-Extended](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended)
