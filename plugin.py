@@ -278,10 +278,10 @@ class BasePlugin:
 			self.addfavorite(Devices[47].ID)
 		if 50 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Electricity settlement month"), Unit=50, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "12", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(50, 0, "1"))
+			devicecreated.append(deviceparam(50, 0, "7"))
 		if 51 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Electricity settlement day"), Unit=51, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "31", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(51, 0, "1"))
+			devicecreated.append(deviceparam(51, 0, "15"))
 
 		# Gas consumption and settlement settings | Gázfogyasztás és elszámolási beállítások
 		if 52 not in Devices:
