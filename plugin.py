@@ -1,9 +1,9 @@
 """
 HomeWizard P1 meter extended python plugin for Domoticz
 Author: szelessavmuhely.hu,
-Version: 1.2.0 (2026-12-04) 
+Version: 1.2.1 (2026-12-15) 
 
-<plugin key="HOME_WIZARD_ELECTRIC_P1_METER_EXTENDED" name="Home Wizard Electric P1 meter extended" author="szelessavmuhely.hu" version="1.2.0">
+<plugin key="HOME_WIZARD_ELECTRIC_P1_METER_EXTENDED" name="Home Wizard Electric P1 meter extended" author="szelessavmuhely.hu" version="1.2.1">
 	<description>
 		<h2>Home Wizard Electric P1 meter extended</h2><br/>
 		<br/>
