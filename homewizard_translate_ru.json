@@ -55,5 +55,6 @@
     "Electricity monthly balance": "Электроэнергия - месячный баланс",
     "Electricity annual balance": "Электроэнергия - годовой баланс",
     "month": "месяц",
-    "day": "день"
+    "day": "день",
+    "Estimated annual electricity balance": "Прогнозируемый годовой баланс электроэнергии"
 }

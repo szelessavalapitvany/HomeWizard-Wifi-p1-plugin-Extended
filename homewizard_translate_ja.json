@@ -55,5 +55,6 @@
     "Electricity monthly balance": "電気 - 月間収支",
     "Electricity annual balance": "電気 - 年間収支",
     "month": "月",
-    "day": "日"
+    "day": "日",
+    "Estimated annual electricity balance": "年間電力量収支の予測値"
 }

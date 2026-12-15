@@ -55,5 +55,6 @@
     "Electricity monthly balance": "Sähkö - kuukausitase",
     "Electricity annual balance": "Sähkö - vuositase",
     "month": "kuukausi",
-    "day": "päivä"
+    "day": "päivä",
+    "Estimated annual electricity balance": "Arvioitu sähkön vuositase"
 }
