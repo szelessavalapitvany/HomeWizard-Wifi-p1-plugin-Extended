@@ -1,9 +1,9 @@
 """
 HomeWizard P1 meter extended python plugin for Domoticz
 Author: szelessavmuhely.hu,
-Version: 1.2.1 (2026-12-15) 
+Version: 1.3.5 (2026-12-16) 
 
-<plugin key="HOME_WIZARD_ELECTRIC_P1_METER_EXTENDED" name="Home Wizard Electric P1 meter extended" author="szelessavmuhely.hu" version="1.2.1">
+<plugin key="HOME_WIZARD_ELECTRIC_P1_METER_EXTENDED" name="Home Wizard Electric P1 meter extended" author="szelessavmuhely.hu" version="1.3.5">
 	<description>
 		<h2>Home Wizard Electric P1 meter extended</h2><br/>
 		<br/>
@@ -278,10 +278,10 @@ class BasePlugin:
 			self.addfavorite(Devices[47].ID)
 		if 50 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Electricity settlement month"), Unit=50, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "12", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(50, 0, "7"))
+			devicecreated.append(deviceparam(50, 0, "1"))
 		if 51 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Electricity settlement day"), Unit=51, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "31", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(51, 0, "15"))
+			devicecreated.append(deviceparam(51, 0, "1"))
 
 		# Gas consumption and settlement settings | Gázfogyasztás és elszámolási beállítások
 		if 52 not in Devices:
@@ -298,10 +298,10 @@ class BasePlugin:
 			self.addfavorite(Devices[54].ID)
 		if 55 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Gas settlement month"), Unit=55, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "12", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(55, 0, "1"))
+			devicecreated.append(deviceparam(55, 0, "7"))
 		if 56 not in Devices:
 			Domoticz.Device(Name=self.tl.t("Gas settlement day"), Unit=56, Type=242, Subtype=1, Image=21, Options={"ValueStep": "1", "ValueMin": "1", "ValueMax": "31", "ValueUnit": "-"}, Used=1).Create()
-			devicecreated.append(deviceparam(56, 0, "1"))
+			devicecreated.append(deviceparam(56, 0, "15"))
 
 		# Electricity energy balance | Villamosenergia-mérleg
 		if 57 not in Devices:
@@ -655,7 +655,7 @@ class BasePlugin:
 
 					try:
 
-						date = datetime.strptime(row["d"], "%Y-%m-%d").date()
+						date = datetime.fromisoformat(row["d"]).date()
 
 						if date.year != year:
 							continue
@@ -729,6 +729,14 @@ class BasePlugin:
 					except (KeyError, ValueError, TypeError, OverflowError) as e:
 
 						Domoticz.Error(f"Invalid energy balance record, IDX={source_idx}: {e} | Érvénytelen energiamérleg-bejegyzés, IDX={source_idx}: {e}")
+						# Log the exact exception location | A kivétel pontos helyének naplózása
+						tb = e.__traceback__
+
+						while tb is not None:
+							Domoticz.Error(f"Exception location | Kivétel helye: {tb.tb_frame.f_code.co_name}, line={tb.tb_lineno}")
+							tb = tb.tb_next
+
+						Domoticz.Error(f"Invalid record content | Hibás rekord tartalma: {row}")
 
 						read_failed = True
 						break
@@ -787,7 +795,7 @@ class BasePlugin:
 
 				try:
 
-					date = datetime.strptime(row["d"], "%Y-%m-%d").date()
+					date = datetime.fromisoformat(row["d"]).date()
 
 					# Ignore incomplete current day and unrelated records | Lezáratlan tárgynap és idegen rekordok kihagyása
 					if date >= today or date.year != year:
@@ -1184,6 +1192,10 @@ class BasePlugin:
 		counters = self.readBalanceCounters(data)
 		required_sources = list(counters)
 
+		Domoticz.Debug(f"Energy balance counters | Energiamérleg mérőállások: {counters}")
+		Domoticz.Debug(f"Required sources | Szükséges adatforrások: {required_sources}")
+		Domoticz.Debug(f"Energy balance cache | Energiamérleg gyorsítótár: {self.energyBalance}")
+
 		reload_required = any(
 			unit not in self.energyBalance
 			or self.energyBalance[unit]["date"] != today
@@ -1191,6 +1203,9 @@ class BasePlugin:
 		)
 
 		# Load calculation baselines when required | Számítási alapok betöltése szükség esetén
+		Domoticz.Debug(f"Balance reload required | Energiamérleg újratöltése szükséges: {reload_required}")
+		Domoticz.Debug(f"Balance retry delay | Energiamérleg újrapróbálkozási idő: {self.energyBalanceRetryAt - timestamp:.1f} sec")
+
 		if reload_required:
 
 			if timestamp >= self.energyBalanceRetryAt:
@@ -1203,9 +1218,56 @@ class BasePlugin:
 
 	def migrateDevices(self):
 
-		import math
+		# Keep migration diagnostics independent of the rotating Domoticz log | Migrációs diagnosztika függetlenítése a körkörös Domoticz naplótól
+		log_path = os.path.join(Parameters["HomeFolder"], "migration.log")
+		log_file = None
+		try:
+			log_file = open(log_path, "w", encoding="utf-8", buffering=1)
+		except OSError as e:
+			Domoticz.Error(f"Cannot open migration log | Migrációs napló nem nyitható meg: {e}")
 
-		Domoticz.Log("Starting HomeWizard history migration | HomeWizard mérési előzmények migrálásának indítása")
+		def migrationLog(message, error=False):
+			nonlocal log_file
+			if log_file is not None:
+				try:
+					level = "ERROR" if error else "INFO"
+					log_file.write(f"{datetime.now().isoformat(sep=' ', timespec='milliseconds')} [{level}] {message}\n")
+					log_file.flush()
+				except (OSError, ValueError) as e:
+					Domoticz.Error(f"Cannot write migration log | Migrációs napló nem írható: {e}")
+					try:
+						log_file.close()
+					except OSError:
+						pass
+					log_file = None
+			if error:
+				Domoticz.Error(message)
+			else:
+				Domoticz.Log(message)
+
+		try:
+			self._migrateDevices(migrationLog)
+		except Exception as e:
+			migrationLog(f"Unhandled migration exception | Kezeletlen migrációs kivétel: {e!r}", error=True)
+			tb = e.__traceback__
+			while tb is not None:
+				migrationLog(f"Exception location | Kivétel helye: {tb.tb_frame.f_code.co_name}, line={tb.tb_lineno}", error=True)
+				tb = tb.tb_next
+			raise
+		finally:
+			if log_file is not None:
+				try:
+					log_file.close()
+				except OSError as e:
+					Domoticz.Error(f"Cannot close migration log | Migrációs napló nem zárható le: {e}")
+
+	def _migrateDevices(self, migrationLog):
+
+
+		def migrationError(message):
+			migrationLog(message, error=True)
+
+		migrationLog("Starting HomeWizard history migration (plugin 1.3.5) | HomeWizard mérési előzmények migrálásának indítása (plugin 1.3.5)")
 
 		# Device mapping | Eszközök megfeleltetése
 		unit_mapping = {
@@ -1226,7 +1288,7 @@ class BasePlugin:
 		hardware_data = DomoticzAPI("type=command&param=gethardware")
 
 		if not hardware_data:
-			Domoticz.Error("Unable to retrieve hardware list | A hardverlista lekérése sikertelen")
+			migrationError("Unable to retrieve hardware list | A hardverlista lekérése sikertelen")
 			return
 
 		# Find original HomeWizard hardware | Eredeti HomeWizard hardver keresése
@@ -1236,18 +1298,18 @@ class BasePlugin:
 		]
 
 		if len(old_hardware) != 1:
-			Domoticz.Log("No unique original HomeWizard hardware found | Nem található egyértelműen azonosítható eredeti HomeWizard hardver")
+			migrationLog("No unique original HomeWizard hardware found | Nem található egyértelműen azonosítható eredeti HomeWizard hardver")
 			return
 
 		old_hardware_id = int(old_hardware[0]["idx"])
 
-		Domoticz.Log(f"Migration source: {old_hardware_id}, target: {new_hardware_id} | Migráció forrása: {old_hardware_id}, célja: {new_hardware_id}")
+		migrationLog(f"Migration source: {old_hardware_id}, target: {new_hardware_id} | Migráció forrása: {old_hardware_id}, célja: {new_hardware_id}")
 
 		# Retrieve device list | Eszközlista lekérése
 		device_data = DomoticzAPI("type=command&param=getdevices&filter=all&used=all")
 
 		if not device_data:
-			Domoticz.Error("Unable to retrieve device list | Az eszközlista lekérése sikertelen")
+			migrationError("Unable to retrieve device list | Az eszközlista lekérése sikertelen")
 			return
 
 		old_devices = {}
@@ -1266,7 +1328,6 @@ class BasePlugin:
 
 		# Define historical date range | Történeti dátumtartomány meghatározása
 		migration_start = datetime.now()
-		short_cutoff = migration_start.strftime("%Y-%m-%d %H:%M")
 		current_year = migration_start.year
 		yesterday = (migration_start - timedelta(days=1)).strftime("%Y-%m-%d")
 		first_year = 2000
@@ -1291,7 +1352,7 @@ class BasePlugin:
 				except (ValueError, TypeError):
 					pass
 
-		Domoticz.Log(f"Migration period: {first_year}-{current_year} | Migrációs időszak: {first_year}-{current_year}")
+		migrationLog(f"Migration period: {first_year}-{current_year} | Migrációs időszak: {first_year}-{current_year}")
 
 		migrated = 0
 		total_written = 0
@@ -1306,7 +1367,7 @@ class BasePlugin:
 				continue
 
 			if new_unit not in new_devices or new_unit not in Devices:
-				Domoticz.Error(f"Target Unit {new_unit} not found | A cél Unit {new_unit} nem található")
+				migrationError(f"Target Unit {new_unit} not found | A cél Unit {new_unit} nem található")
 				total_errors += 1
 				continue
 
@@ -1321,11 +1382,16 @@ class BasePlugin:
 				old_device.get("Type") != new_device.get("Type")
 				or old_device.get("SubType") != new_device.get("SubType")
 			):
-				Domoticz.Error(f"Incompatible device types: Unit {old_unit} -> {new_unit} | Nem kompatibilis eszköztípusok: Unit {old_unit} -> {new_unit}")
+				migrationError(f"Incompatible device types: Unit {old_unit} -> {new_unit} | Nem kompatibilis eszköztípusok: Unit {old_unit} -> {new_unit}")
 				total_errors += 1
 				continue
 
-			Domoticz.Log(f"Migrating history: Unit {old_unit} -> {new_unit}, IDX {old_idx} -> {new_idx} | Mérési előzmények migrálása: Unit {old_unit} -> {new_unit}, IDX {old_idx} -> {new_idx}")
+			if old_idx == new_idx or old_hardware_id == new_hardware_id or int(Devices[new_unit].ID) != new_idx:
+				migrationError("Unsafe device mapping | Nem biztonságos eszközmegfeleltetés")
+				total_errors += 1
+				continue
+
+			migrationLog(f"Migrating history: Unit {old_unit} -> {new_unit}, IDX {old_idx} -> {new_idx} | Mérési előzmények migrálása: Unit {old_unit} -> {new_unit}, IDX {old_idx} -> {new_idx}")
 
 			# Preserve device settings and normalize the temporary migration flag | Eszközbeállítások megőrzése és az ideiglenes migrációs jelző alaphelyzetbe állítása
 			try:
@@ -1334,14 +1400,14 @@ class BasePlugin:
 				migration_options = dict(normal_options)
 				migration_options["AddDBLogEntry"] = "true"
 			except Exception as e:
-				Domoticz.Error(f"Unable to read device options, IDX {new_idx}: {e} | Az eszközopciók lekérése sikertelen, IDX {new_idx}: {e}")
+				migrationError(f"Unable to read device options, IDX {new_idx}: {e} | Az eszközopciók lekérése sikertelen, IDX {new_idx}: {e}")
 				total_errors += 1
 				continue
 
 			device_name = new_device["Name"]
 			device_description = new_device.get("Description", "")
 			if any(char in device_name + device_description for char in ("&", "=")):
-				Domoticz.Error(f"Unsafe device metadata for API helper, IDX {new_idx} | Nem biztonságosan kódolható eszközadat, IDX {new_idx}")
+				migrationError(f"Unsafe device metadata for API helper, IDX {new_idx} | Nem biztonságosan kódolható eszközadat, IDX {new_idx}")
 				total_errors += 1
 				continue
 			device_used = "true" if int(new_device.get("Used", 1)) == 1 else "false"
@@ -1360,16 +1426,12 @@ class BasePlugin:
 
 			# Read existing history in normal mode | Meglévő előzmények lekérése normál módban
 			if not set_history_mode(normal_options):
-				Domoticz.Error(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
+				migrationError(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
 				total_errors += 1
-				continue
-			Domoticz.Log(f"AddDBLogEntry disabled before reading, IDX {new_idx} | AddDBLogEntry kikapcsolva olvasás előtt, IDX {new_idx}")
+				break
+			migrationLog(f"AddDBLogEntry disabled before reading, IDX {new_idx} | AddDBLogEntry kikapcsolva olvasás előtt, IDX {new_idx}")
 
 			source_rows = {}
-			p1_daily = {}
-			p1_short = {}
-			gas_daily = {}
-			gas_short = {}
 			written = 0
 			skipped = 0
 			errors = 0
@@ -1383,7 +1445,7 @@ class BasePlugin:
 				)
 
 				if not source_data:
-					Domoticz.Error(f"Unable to read source history, IDX {old_idx}, year {year} | A forrás mérési előzményeinek lekérése sikertelen, IDX {old_idx}, év {year}")
+					migrationError(f"Unable to read source history, IDX {old_idx}, year {year} | A forrás mérési előzményeinek lekérése sikertelen, IDX {old_idx}, év {year}")
 					errors += 1
 					continue
 
@@ -1398,232 +1460,36 @@ class BasePlugin:
 					if not date.startswith(f"{year}-"):
 						continue
 
-					if old_unit == 102 and all(key in row for key in ("c1", "c2", "c3", "c4", "v1", "v2", "r1", "r2")):
-						p1_daily[date] = row
-
-					if old_unit == 121 and "c" in row and "v" in row:
-						gas_daily[date] = row
-
 					if date > yesterday:
 						continue
 
 					source_rows[date] = row
 
-			Domoticz.Log(f"Source history found, IDX {old_idx}: {len(source_rows)} records | Mérési előzmények megtalálva, IDX {old_idx}: {len(source_rows)} bejegyzés")
+			migrationLog(f"Source history found, IDX {old_idx}: {len(source_rows)} records | Mérési előzmények megtalálva, IDX {old_idx}: {len(source_rows)} bejegyzés")
 
-			# Ignore unused daily gas history without skipping recent hourly data | Nem használt napi gázadatok kihagyása a friss órás adatok kihagyása nélkül
-			if old_unit == 121:
-				try:
-					if all(float(row.get("c", 0)) == 0 and float(row["v"]) == 0 for row in source_rows.values()):
-						skipped += len(source_rows)
-						source_rows.clear()
-				except (KeyError, ValueError, TypeError):
-					pass
-
-			# Reconstruct P1 short-term counters from daily energy and tariff differences | Rövid távú P1 számlálók rekonstruálása a napi energiából és tarifakülönbségekből
-			if old_unit == 102:
-				short_source = DomoticzAPI(f"type=command&param=graph&sensor=counter&idx={old_idx}&range=day")
-				if not short_source:
-					errors += 1
-					Domoticz.Error(f"Unable to read P1 short-term history, IDX {old_idx} -> {new_idx} | A rövid távú P1 előzmények lekérése sikertelen, IDX {old_idx} -> {new_idx}")
-				elif str(short_source.get("P1DisplayType", 0)) != "0":
-					errors += 1
-					Domoticz.Error("P1 tariff detail unavailable | A P1 tarifánkénti adatok nem elérhetők")
-				else:
-					day_rows = {}
-					seen_minutes = set()
-					duplicate_days = set()
-					for row in short_source.get("result", []):
-						date = row.get("d", "")
-						try:
-							if len(date) != 16:
-								raise ValueError("Invalid timestamp")
-							datetime.strptime(date, "%Y-%m-%d %H:%M")
-							if date >= short_cutoff:
-								continue
-							if date in seen_minutes:
-								duplicate_days.add(date[:10])
-							seen_minutes.add(date)
-							day_rows.setdefault(date[:10], []).append(row)
-						except (ValueError, TypeError) as e:
-							errors += 1
-							Domoticz.Error(f"Invalid P1 timestamp: {date} | Érvénytelen P1 időpont: {date}")
-
-					# Derive tariff increments with independent import/export multipliers | Tarifánkénti növekmény meghatározása független vételezési és visszatáplálási szorzóval
-					def p1_delta(previous, current):
-						energy = (int(current["eu"]) - int(previous["eu"]), -int(current.get("eg", 0)) + int(previous.get("eg", 0)))
-						power = (int(current["v1"]), int(current["v2"]), -int(current["r1"]), -int(current["r2"]))
-
-						if min(energy + power) < 0:
-							raise ValueError("Negative increment")
-
-						# Independent tariff multipliers | Független tarifaszorzók
-						result = []
-
-						for total, pair in zip(energy, (power[:2], power[2:])):
-							factor = 1
-
-							if total:
-								factor, remainder = divmod(sum(pair), total)
-								if remainder or factor < 1:
-									raise ValueError("Unknown tariff multiplier")
-							elif sum(pair):
-								raise ValueError("Power without energy")
-
-							if any(value % factor for value in pair):
-								raise ValueError("Non-integral tariff increment")
-
-							result.extend(value // factor for value in pair)
-
-						return tuple(result)
-
-					for day, rows in sorted(day_rows.items()):
-						rows.sort(key=lambda row: row["d"])
-						try:
-							if day in duplicate_days or day not in p1_daily:
-								raise ValueError("Missing daily anchor or duplicate minute")
-							anchor = p1_daily[day]
-							base = tuple(int(round(float(anchor[key]) * 1000)) for key in ("c1", "c3", "c2", "c4"))
-							limits = tuple(int(round(float(anchor[key]) * 1000)) for key in ("v1", "v2", "r1", "r2"))
-							if min(base + limits) < 0:
-								raise ValueError("Negative daily anchor")
-							increments = [p1_delta(a, b) for a, b in zip(rows, rows[1:])]
-							remaining = tuple(limits[i] - sum(delta[i] for delta in increments) for i in range(4))
-							first = (int(rows[0]["eu"]), -int(rows[0].get("eg", 0)))
-							initial = []
-							for total, pair in zip(first, (remaining[:2], remaining[2:])):
-								# Accept only a unique allocation bounded by daily tariff totals | Csak a napi tarifaösszegekkel egyértelműen meghatározott megoszlás elfogadása
-								low = max(0, total - pair[1])
-								high = min(total, pair[0])
-								if min(pair) < 0 or total < 0 or low != high:
-									raise ValueError("Ambiguous initial tariff allocation")
-								initial.extend((low, total - low))
-							counters = tuple(a + b for a, b in zip(base, initial))
-							prepared = {}
-							for i, row in enumerate(rows):
-								if i:
-									counters = tuple(a + b for a, b in zip(counters, increments[i - 1]))
-								if any(counters[j] > base[j] + limits[j] for j in range(4)):
-									raise ValueError("Daily tariff limit exceeded")
-								prepared[row["d"]] = counters
-							for row in rows:
-								date = row["d"]
-								p1_short[date] = prepared[date]
-								source_rows[date] = row
-						except (KeyError, ValueError, TypeError, OverflowError) as e:
-							skipped += len(rows)
-							Domoticz.Log(f"P1 short-term day skipped, {day}: {e} | Rövid távú P1 nap kihagyva, {day}: {e}")
-					Domoticz.Log(f"P1 short-term reconstructed records: {len(p1_short)} | Rekonstruált rövid távú P1 bejegyzések: {len(p1_short)}")
-
-			# Read short-term phase history independently of daily history | Rövid távú fázisadatok lekérése a napi előzményektől függetlenül
-			if old_unit in (108, 109, 110, 111, 112, 113):
-				short_source = DomoticzAPI(f"type=command&param=graph&sensor=counter&idx={old_idx}&range=day")
-				if not short_source:
-					Domoticz.Error(f"Unable to read short-term history, IDX {old_idx} -> {new_idx} | A rövid távú előzmények lekérése sikertelen, IDX {old_idx} -> {new_idx}")
-					errors += 1
-				else:
-					for row in short_source.get("result", []):
-						date = row.get("d", "")
-						try:
-							if len(date) != 16:
-								continue
-							datetime.strptime(date, "%Y-%m-%d %H:%M")
-							if date >= short_cutoff:
-								continue
-							value = float(row["v"])
-							if not math.isfinite(value) or value < 0:
-								raise ValueError("Invalid measurement")
-							source_rows[date] = row
-						except (KeyError, ValueError, TypeError, OverflowError) as e:
-							errors += 1
-							Domoticz.Error(f"Invalid short-term record, IDX {old_idx}, date {date}: {e} | Érvénytelen rövid távú bejegyzés, IDX {old_idx}, dátum {date}: {e}")
-			elif old_unit == 121:
-				# Read hourly gas totals independently of daily history | Órás gázösszesítések lekérése a napi előzményektől függetlenül
-				short_source = DomoticzAPI(f"type=command&param=graph&sensor=counter&idx={old_idx}&range=day")
-				short_target = DomoticzAPI(f"type=command&param=graph&sensor=counter&idx={new_idx}&range=day")
-				gas_device = DomoticzAPI(f"type=command&param=getdevices&rid={old_idx}")
-				if not short_source or not short_target or not gas_device:
-					errors += 1
-					Domoticz.Error("Unable to read gas history or counter | A gázelőzmények vagy a mérőállás lekérése sikertelen")
-				else:
-					# Only completed hours, using the reported divider | Csak lezárt órák, a megadott osztó használatával
-					hour_cutoff = migration_start.strftime("%Y-%m-%d %H:00")
-					today = migration_start.strftime("%Y-%m-%d")
-					try:
-						if int(short_source.get("PriceResolution", 0)) != 60 or int(short_target.get("PriceResolution", 0)) != 60:
-							raise ValueError("Unsupported gas graph resolution")
-						if float(short_source.get("Divider", 0)) != 1000 or float(short_target.get("Divider", 0)) != 1000:
-							raise ValueError("Unsupported gas divider")
-						info = gas_device["result"][0]
-						if str(info.get("LastUpdate", ""))[:10] != today:
-							raise ValueError("Current gas counter is not from today")
-						current = int(round(float(info["Counter"]) * 1000))
-						today_usage = int(round(float(str(info["CounterToday"]).split()[0]) * 1000))
-						today_base = current - today_usage
-
-						if current < 0 or today_usage < 0 or today_base < -1:
-							raise ValueError("Invalid current gas counter")
-
-						# Normalize a one-liter negative baseline | Egy literes negatív kezdőérték normalizálása
-						if today_base == -1:
-							Domoticz.Log("Gas baseline corrected from -1 to 0 liters | Gázmérő kezdőértékének korrigálása -1 literről 0 literre")
-							today_base = 0
-						if current < 0 or today_usage < 0 or today_base < -1:
-							raise ValueError("Invalid current gas counter")
-						seen = set()
-						for row in sorted(short_source.get("result", []), key=lambda r: r.get("d", "")):
-							date = row.get("d", "")
-							try:
-								stamp = datetime.strptime(date, "%Y-%m-%d %H:%M")
-								if len(date) != 16 or stamp.minute != 0 or date >= hour_cutoff or stamp < datetime.now() - timedelta(days=1):
-									continue
-								if date in seen:
-									raise ValueError("Duplicate gas hour")
-								seen.add(date)
-								usage = int(round(float(row["v"]) * 1000))
-								cumulative = int(round(float(row["mu"]) * 1000))
-								if usage < 0 or cumulative < usage:
-									raise ValueError("Invalid hourly gas consumption")
-								if date[:10] == today:
-									base = today_base
-								else:
-									# Historical daily counter is rounded by the API | A történeti napi mérőállást az API kerekíti
-									base = int(round(float(gas_daily[date[:10]]["c"]) * 1000))
-								counter = base + cumulative
-								if counter < 0:
-									skipped += 1
-									continue
-								if date[:10] == today and counter > current:
-									raise ValueError("Hourly gas counter exceeds current counter")
-								gas_short[date] = (counter, usage)
-								source_rows[date] = row
-							except (KeyError, ValueError, TypeError, OverflowError) as e:
-								errors += 1
-								Domoticz.Error(f"Invalid gas hour, {date}: {e} | Érvénytelen gázóra, {date}: {e}")
-						Domoticz.Log(f"Gas hourly records prepared: {len(gas_short)} | Előkészített órás gázbejegyzések: {len(gas_short)}")
-					except (KeyError, ValueError, TypeError, IndexError, OverflowError) as e:
-						errors += 1
-						Domoticz.Error(f"Gas reconstruction unavailable: {e} | Gázadat-rekonstrukció nem lehetséges: {e}")
-
+			# Only completed daily history is migrated | Kizárólag lezárt napi előzmények migrálása
 			# Prepare all source records for overwrite | Minden forrásrekord előkészítése felülírásra
 			pending_dates = sorted(source_rows)
+			daily_count = len(pending_dates)
+			migrationLog(f"Prepared records, IDX {old_idx} -> {new_idx}: daily={daily_count}, short-term=0 | Előkészített rekordok, IDX {old_idx} -> {new_idx}: napi={daily_count}, rövid távú=0")
 
 			if not pending_dates:
 
 				total_skipped += skipped
 				total_errors += errors
 
-				Domoticz.Log(f"No historical records to import, IDX {new_idx} | Nincs importálható történeti bejegyzés, IDX {new_idx}")
+				migrationLog(f"No historical records to import, IDX {new_idx} | Nincs importálható történeti bejegyzés, IDX {new_idx}")
 				continue
 
 			# Enable historical writes only when needed | Történeti írás engedélyezése csak szükség esetén
 			if not set_history_mode(migration_options):
-				Domoticz.Error(f"Unable to enable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry engedélyezése sikertelen, IDX {new_idx}")
-				if not set_history_mode(normal_options):
-					Domoticz.Error(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
+				migrationError(f"Unable to enable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry engedélyezése sikertelen, IDX {new_idx}")
 				total_errors += errors + 1
-				break
-			Domoticz.Log(f"AddDBLogEntry enabled, IDX {new_idx} | AddDBLogEntry engedélyezve, IDX {new_idx}")
+				if not set_history_mode(normal_options):
+					migrationError(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
+					break
+				continue
+			migrationLog(f"AddDBLogEntry enabled, IDX {new_idx} | AddDBLogEntry engedélyezve, IDX {new_idx}")
 
 			expected_rows = {}
 			first_verified = set()
@@ -1639,29 +1505,11 @@ class BasePlugin:
 					try:
 
 						# Electricity history | Villamosenergia-előzmények
-						if len(date) == 16 and old_unit == 102:
-							counters = p1_short[date]
-							usage = int(row["v1"]) + int(row["v2"])
-							delivery = -int(row["r1"]) - int(row["r2"])
-							svalue = ";".join(str(value) for value in counters + (usage, delivery)) + f";{date}:00"
-							# P1 graph exposes relative energy, not absolute counters | A P1 grafikon relatív energiát mutat, nem abszolút számlálókat
-							verify_keys = ()
-
-						elif len(date) == 16 and old_unit == 121:
-							counter, usage = gas_short[date]
-							svalue = f"{counter};{usage};{date}:00"
-							verify_keys = ("v",)
-
-						elif len(date) == 16:
-							value = int(round(float(row["v"]) * 1000))
-							svalue = f"{value};0;{date}:00"
-							verify_keys = ("v",)
-
-						elif old_unit == 102:
+						if old_unit == 102:
 
 							# Skip invalid negative meter readings | Érvénytelen negatív mérőállások kihagyása
 							if any(float(row[key]) < 0 for key in ("c1", "c2", "c3", "c4")):
-								Domoticz.Log(f"Invalid P1 daily record skipped, date={date} | Hibás napi P1 rekord kihagyva, dátum={date}")
+								migrationLog(f"Invalid P1 daily record skipped, date={date} | Hibás napi P1 rekord kihagyva, dátum={date}")
 								skipped += 1
 								continue
 							v1 = int(round(float(row["v1"]) * 1000))
@@ -1720,7 +1568,7 @@ class BasePlugin:
 						}
 
 					except (KeyError, ValueError, TypeError, OverflowError) as e:
-						Domoticz.Error(f"Invalid history record, IDX {old_idx}, date {date}: {e} | Érvénytelen mérési bejegyzés, IDX {old_idx}, dátum {date}: {e}")
+						migrationError(f"Invalid history record, IDX {old_idx}, date {date}: {e} | Érvénytelen mérési bejegyzés, IDX {old_idx}, dátum {date}: {e}")
 						errors += 1
 						continue
 
@@ -1730,7 +1578,7 @@ class BasePlugin:
 					)
 
 					if not result or result.get("status") != "OK":
-						Domoticz.Error(f"History import failed, IDX {new_idx}, date {date} | Mérési adat importálása sikertelen, IDX {new_idx}, dátum {date}")
+						migrationError(f"History import failed, IDX {new_idx}, date {date} | Mérési adat importálása sikertelen, IDX {new_idx}, dátum {date}")
 						errors += 1
 						abort_import = True
 						break
@@ -1738,12 +1586,12 @@ class BasePlugin:
 					expected_rows[date] = expected
 
 					# Verify first imported record | Első importált bejegyzés ellenőrzése
-					if len(date) not in first_verified and old_unit != 121 and not (old_unit == 102 and len(date) == 16):
+					if not first_verified:
 
 						year = int(date[:4])
 
 						check_data = DomoticzAPI(
-							f"type=command&param=graph&sensor=counter&idx={new_idx}&range=day" if len(date) == 16 else f"type=command&param=graph&sensor=counter&idx={new_idx}&range=year&actyear={year}"
+							f"type=command&param=graph&sensor=counter&idx={new_idx}&range=year&actyear={year}"
 						)
 
 						verified = False
@@ -1769,24 +1617,24 @@ class BasePlugin:
 
 						if not verified:
 
-							Domoticz.Error(f"First historical record verification failed, IDX {new_idx}, date {date} | Az első történeti bejegyzés ellenőrzése sikertelen, IDX {new_idx}, dátum {date}")
+							migrationError(f"First historical record verification failed, IDX {new_idx}, date {date} | Az első történeti bejegyzés ellenőrzése sikertelen, IDX {new_idx}, dátum {date}")
 							errors += 1
 							abort_import = True
 							break
 
 						first_verified.add(len(date))
 
-						Domoticz.Log(f"First historical record verified, IDX {new_idx}, date {date} | Az első történeti bejegyzés ellenőrizve, IDX {new_idx}, dátum {date}")
+						migrationLog(f"First historical record verified, IDX {new_idx}, date {date} | Az első történeti bejegyzés ellenőrizve, IDX {new_idx}, dátum {date}")
 
 			finally:
 				# Explicitly disable the temporary flag before final verification | Az ideiglenes jelző explicit kikapcsolása a végleges ellenőrzés előtt
 				normal_restored = set_history_mode(normal_options)
 				if not normal_restored:
-					Domoticz.Error(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
+					migrationError(f"Unable to disable AddDBLogEntry, IDX {new_idx} | Az AddDBLogEntry kikapcsolása sikertelen, IDX {new_idx}")
 					errors += 1
 					abort_import = True
 				else:
-					Domoticz.Log(f"AddDBLogEntry disabled after writing, IDX {new_idx} | AddDBLogEntry kikapcsolva írás után, IDX {new_idx}")
+					migrationLog(f"AddDBLogEntry disabled after writing, IDX {new_idx} | AddDBLogEntry kikapcsolva írás után, IDX {new_idx}")
 
 			# Verify all imported records | Összes importált bejegyzés ellenőrzése
 			if expected_rows and normal_restored:
@@ -1799,88 +1647,15 @@ class BasePlugin:
 				verified_rows = set()
 				boundary_dates = set()
 
-				for year in verify_years + ([None] if any(len(date) == 16 for date in expected_rows) else []):
+				for year in verify_years:
 
 					check_data = DomoticzAPI(
-						f"type=command&param=graph&sensor=counter&idx={new_idx}&range=day" if year is None else f"type=command&param=graph&sensor=counter&idx={new_idx}&range=year&actyear={year}"
+						f"type=command&param=graph&sensor=counter&idx={new_idx}&range=year&actyear={year}"
 					)
 
 					if not check_data:
-						continue
-
-					if year is None and old_unit == 102:
-						# Verify imported intervals and report mixed boundaries separately | Importált intervallumok ellenőrzése és vegyes határpontok külön naplózása
-						requested = set(expected_rows).intersection(p1_short)
-						visible = set()
-						matched = set()
-						failed = set()
-						previous = None
-						graph_dates = [row.get("d", "") for row in check_data.get("result", []) if len(row.get("d", "")) == 16]
-						first_visible = min(graph_dates) if graph_dates else None
-						for check_row in check_data.get("result", []):
-							date = check_row.get("d", "")
-							if date >= short_cutoff:
-								continue
-							if date in requested:
-								visible.add(date)
-							previous_date = previous.get("d", "") if previous is not None else ""
-							# Only compare exact increments between two imported records | Pontos növekmény összehasonlítása csak két importált bejegyzés között
-							if previous_date[:10] == date[:10] and previous is not None:
-								endpoints = {date, previous_date}.intersection(requested)
-								if len(endpoints) == 2:
-									expected_delta = tuple(a - b for a, b in zip(p1_short[date], p1_short[previous_date]))
-									try:
-										elapsed = (datetime.strptime(date, "%Y-%m-%d %H:%M") - datetime.strptime(previous_date, "%Y-%m-%d %H:%M")).total_seconds()
-
-										if elapsed <= 0:
-											raise ValueError("Invalid sample interval")
-
-										factor = int(3600 / elapsed)
-
-										if factor < 1:
-											raise ValueError("Invalid sample multiplier")
-
-										power = (
-											int(check_row["v1"]),
-											int(check_row["v2"]),
-											-int(check_row["r1"]),
-											-int(check_row["r2"])
-										)
-
-										if any(value < 0 or value % factor for value in power):
-											raise ValueError("Invalid tariff increment")
-
-										actual = tuple(value // factor for value in power)
-
-										energy_import = int(check_row["eu"]) - int(previous["eu"])
-										energy_export = int(previous.get("eg", 0)) - int(check_row.get("eg", 0))
-
-										if sum(actual[:2]) != energy_import or sum(actual[2:]) != energy_export:
-											raise ValueError("Energy increment mismatch")
-										if actual != expected_delta:
-											raise ValueError(f"actual={actual}, expected={expected_delta}")
-										matched.update(endpoints)
-									except (KeyError, ValueError, TypeError, OverflowError) as e:
-										failed.update(endpoints)
-										Domoticz.Error(f"P1 interval mismatch, IDX {new_idx}, {previous_date} -> {date}, expected={expected_delta}: {e} | P1 intervallumeltérés, IDX {new_idx}, {previous_date} -> {date}, elvárt={expected_delta}: {e}")
-								elif endpoints:
-									# Existing samples may differ from the source snapshot; do not overwrite or claim an exact match | A meglévő minták eltérhetnek a forrás pillanatfelvételétől; nincs felülírás vagy igazolt egyezés
-									try:
-										p1_delta(previous, check_row)
-									except (KeyError, ValueError, TypeError, OverflowError) as e:
-										errors += 1
-										Domoticz.Error(f"P1 mixed boundary anomaly, IDX {new_idx}, {previous_date} -> {date}: {e} | P1 importált és meglévő adat határán észlelt eltérés, IDX {new_idx}, {previous_date} -> {date}: {e}")
-									else:
-										Domoticz.Log(f"P1 mixed boundary not compared, IDX {new_idx}, {previous_date} -> {date} | P1 importált és meglévő adat határán nincs pontos összehasonlítás, IDX {new_idx}, {previous_date} -> {date}")
-							previous = check_row
-						verified_rows.update(matched - failed)
-						# Do not claim verification of graph boundary records | A grafikon határpontjait ne tekintsük igazoltnak
-						boundary_dates = (visible - matched - failed)
-						if first_visible is not None:
-							boundary_dates.update(date for date in requested - visible if date < first_visible)
-						boundary += len(boundary_dates)
-						for date in sorted(boundary_dates):
-							Domoticz.Log(f"P1 boundary not verifiable, IDX {new_idx}, date {date}, visible={date in visible} | P1 határpont nem igazolható, IDX {new_idx}, dátum {date}, látható={date in visible}")
+						errors += 1
+						migrationError(f"Unable to verify history, IDX {new_idx}, year {year} | Előzmények ellenőrzése sikertelen, IDX {new_idx}, év {year}")
 						continue
 
 					for check_row in check_data.get("result", []):
@@ -1900,23 +1675,6 @@ class BasePlugin:
 						except (KeyError, ValueError, TypeError):
 							continue
 
-				# Handle expired short-term phase records | Lejárt rövid távú fázisadatok kezelése
-				if old_unit in (108, 109, 110, 111, 112, 113):
-
-					expiration = datetime.now() - timedelta(hours=24)
-
-					for date in sorted(set(expected_rows) - verified_rows):
-
-						if len(date) != 16:
-							continue
-
-						if datetime.strptime(date, "%Y-%m-%d %H:%M") < expiration:
-
-							boundary_dates.add(date)
-							boundary += 1
-
-							Domoticz.Log(f"Short-term record expired during migration, IDX {new_idx}, date {date} | Rövid távú bejegyzés lejárt a migráció során, IDX {new_idx}, dátum {date}")
-				
 				written = len(verified_rows)
 
 				unverified = len(expected_rows) - written - boundary
@@ -1924,11 +1682,9 @@ class BasePlugin:
 				if unverified:
 
 					for date in sorted(set(expected_rows) - verified_rows - boundary_dates):
-						Domoticz.Error(f"Unverified record, IDX {new_idx}, date {date}, expected={expected_rows[date]}, counters={p1_short.get(date)} | Nem igazolt bejegyzés, IDX {new_idx}, dátum {date}, elvárt={expected_rows[date]}, számlálók={p1_short.get(date)}")
+						migrationError(f"Unverified record, IDX {new_idx}, date {date}, expected={expected_rows[date]} | Nem igazolt bejegyzés, IDX {new_idx}, dátum {date}, elvárt={expected_rows[date]}")
 					errors += unverified
-					abort_import = True
-
-					Domoticz.Error(f"Unverified historical records, IDX {new_idx}: {unverified} | Nem igazolt történeti bejegyzések, IDX {new_idx}: {unverified}")
+					migrationError(f"Unverified historical records, IDX {new_idx}: {unverified} | Nem igazolt történeti bejegyzések, IDX {new_idx}: {unverified}")
 
 			total_written += written
 			total_boundary += boundary
@@ -1938,15 +1694,17 @@ class BasePlugin:
 			if written > 0 and errors == 0:
 				migrated += 1
 
-			Domoticz.Log(f"IDX {old_idx} -> {new_idx}: verified={written}, boundary={boundary}, skipped={skipped}, errors={errors} | IDX {old_idx} -> {new_idx}: ellenőrizve={written}, határpont={boundary}, kihagyva={skipped}, hibák={errors}")
+			migrationLog(f"IDX {old_idx} -> {new_idx}: verified={written}, boundary={boundary}, skipped={skipped}, errors={errors} | IDX {old_idx} -> {new_idx}: ellenőrizve={written}, határpont={boundary}, kihagyva={skipped}, hibák={errors}")
 
-			# Abort migration on historical write failure | Migráció megszakítása történeti írási hiba esetén
-			if abort_import:
+			# Abort only if the write flag cannot be restored | Megszakítás csak az írási jelző sikertelen visszaállítása esetén
+			if not normal_restored:
 
-				Domoticz.Error("History migration aborted for safety | Mérési előzmények migrálása biztonsági okból megszakítva")
+				migrationError("History migration aborted for safety | Mérési előzmények migrálása biztonsági okból megszakítva")
 				break
+			if abort_import:
+				migrationError("Device migration interrupted; continuing with independent devices | Eszközmigráció megszakadt; folytatás a független eszközökkel")
 
-		Domoticz.Log(f"History migration finished: devices={migrated}, verified={total_written}, boundary={total_boundary}, skipped={total_skipped}, errors={total_errors} | Mérési előzmények migrálása befejeződött: eszközök={migrated}, ellenőrizve={total_written}, határpont={total_boundary}, kihagyva={total_skipped}, hibák={total_errors}")
+		migrationLog(f"History migration finished: devices={migrated}, verified={total_written}, boundary={total_boundary}, skipped={total_skipped}, errors={total_errors} | Mérési előzmények migrálása befejeződött: eszközök={migrated}, ellenőrizve={total_written}, határpont={total_boundary}, kihagyva={total_skipped}, hibák={total_errors}")
 
 
 	def resetMigrationMode(self):
@@ -2104,6 +1862,12 @@ def DomoticzAPI(APICall):
 			if resultJson["status"] != "OK":
 				Domoticz.Error("Domoticz API returned an error | A Domoticz API hibát adott vissza, állapot = {}".format(resultJson["status"]))
 				resultJson = None
+			else:
+				# Normalize legacy P1 graph fields | Régebbi P1 grafikonmezők normalizálása
+				if "param=graph" in APICall and "sensor=counter" in APICall:
+					for row in resultJson.get("result", []):
+						if "v1" not in row and all(key in row for key in ("v", "v2", "r1", "r2")):
+							row["v1"] = row["v"]
 		else:
 			Domoticz.Error("Domoticz API HTTP error | Domoticz API HTTP-hiba = {}".format(response.status))
 	except:
