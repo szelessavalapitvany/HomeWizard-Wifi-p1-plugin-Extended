@@ -28,6 +28,16 @@ The recommended migration method is to install and operate both plugins in paral
 
 Do not delete the original hardware or its devices before verifying the imported data. Existing automations, events and dashboards that reference the original device IDX values should also be reviewed before switching them to the new devices.
 
+### Migration log and troubleshooting
+
+During historical data import, the plugin automatically creates a bilingual English/Hungarian `migration.log` file in the plugin directory (`domoticz/plugins/HomeWizard-Wifi-p1-plugin-Extended/migration.log`). Debug mode is not required. The file is overwritten whenever a new migration starts, so save a copy if you need to retain the previous log.
+
+The log records the migration progress, source and target device IDs, historical periods, verification results and any errors. Since version 1.3.5, migration transfers long-term daily records only, using the Domoticz JSON API without direct database manipulation. Short-term records are not imported.
+
+If the import fails or the imported history appears incorrect, check `migration.log`, especially the final summary (`devices`, `verified`, `skipped`, `errors`). Please attach the log, if possible, when reporting a problem via [GitHub Issues](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended/issues), together with your Domoticz and plugin versions.
+
+**Privacy:** The migration log is not designed to record credentials, but error messages may contain measurement values or other installation-specific details. Review the file before sharing it publicly and redact any private information, such as IP addresses, credentials or identifying data, if present. Do not upload your complete Domoticz database or unrestricted Debug log.
+
 ## Features
 
 Compared to the original HomeWizard Wi-Fi P1 plugin, this Extended version provides:
@@ -261,7 +271,7 @@ The configuration includes the Domoticz connection parameters, HomeWizard P1 IP 
 
 ## Prerequisites
 
-- Domoticz 2025.1 or newer (required for historical data import)
+- Historical data migration in plugin 1.3.5 successfully tested with Domoticz 2023.2 and 2025.2
 - Tested with Domoticz 2025.2 and 2026.4 in an OpenWrt environment
 - Domoticz with Python plugin support enabled
 - HomeWizard Wi-Fi P1 meter connected to the local network
@@ -428,6 +438,16 @@ Az átállás javasolt módja a két plugin párhuzamos telepítése és üzemel
 7. Sikeres ellenőrzés után a korábbi plugin letiltható, de kontroll céljából továbbra is párhuzamosan üzemeltethető.
 
 Az importált adatok ellenőrzése előtt ne töröld a korábbi hardvert vagy annak eszközeit. Az átálláskor ellenőrizd a régi eszközök IDX-azonosítóira hivatkozó automatizmusokat, eseményeket és kezelőfelületi beállításokat is.
+
+### Migrációs napló és hibakeresés
+
+A korábbi adatok importálása során a plugin automatikusan létrehozza az angol–magyar kétnyelvű `migration.log` fájlt a plugin könyvtárában (`domoticz/plugins/HomeWizard-Wifi-p1-plugin-Extended/migration.log`). Ehhez nem szükséges a Debug mód engedélyezése. A fájl minden új migráció indításakor felülíródik, ezért szükség esetén mentsd el az előző napló másolatát.
+
+A napló tartalmazza a migráció előrehaladását, a forrás- és céleszközök azonosítóit, a történeti időszakokat, az ellenőrzés eredményeit és az esetleges hibákat. Az 1.3.5 verziótól a migráció kizárólag a hosszú távú napi rekordokat viszi át a Domoticz JSON API használatával, közvetlen adatbázis-manipuláció nélkül. A rövid távú rekordok nem kerülnek importálásra.
+
+Ha az importálás sikertelen, vagy az importált előzmények hibásnak tűnnek, ellenőrizd a `migration.log` fájlt, különösen a napló végén található összesítést (`devices`, `verified`, `skipped`, `errors`). Hibabejelentéskor lehetőség szerint csatold a naplófájlt a [GitHub Issues](https://github.com/szelessavalapitvany/HomeWizard-Wifi-p1-plugin-Extended/issues) felületén, és add meg a Domoticz és a plugin verziószámát is.
+
+**Adatvédelem:** A migrációs napló nem hitelesítési adatok rögzítésére szolgál, de a hibaüzenetek mérési értékeket vagy egyéb, a telepítésre jellemző információkat is tartalmazhatnak. Nyilvános megosztás előtt ellenőrizd a fájl tartalmát, és szükség esetén takard ki a bizalmas adatokat, például az IP-címeket, hitelesítési adatokat vagy egyedi azonosítókat. Ne töltsd fel a teljes Domoticz adatbázist vagy a szűretlen Debug naplót.
 
 ## Funkciók
 
@@ -660,7 +680,7 @@ Itt adhatók meg a Domoticz kapcsolati paraméterei, a HomeWizard P1 eszköz IP-
 
 ## Előfeltételek
 
-- Domoticz 2025.1 vagy újabb verzió (a korábbi adatok importálásához szükséges)
+- Az 1.3.5 plugin történetiadat-migrációja sikeresen tesztelve Domoticz 2023.2 és 2025.2 verziókon
 - OpenWrt környezetben tesztelt Domoticz-verziók: 2025.2 és 2026.4
 - Engedélyezett Python plugin támogatás
 - Helyi hálózathoz csatlakoztatott HomeWizard Wi-Fi P1 mérő
